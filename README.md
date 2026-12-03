@@ -1,60 +1,54 @@
-# Sentiment analysis for Youtube comments
-## Introduction
-This is a Big data analytics project that aim to use the sentiment analysis for youtube comments to achive two goals :
-  1. Firstly, Check the level of positivity toeards the vedio.
-      **Note**: positivity = the ratio between positive comments and the total number of comments
-  2. Secondly, See the Category distribution of the vedio. In other words, the intersection of cateogries that the vedio belong to.
- 
-## Motivation 
-* Comments and level of Engagement :
-The level of engagement represented by the comments is much higher than by the reacts. Moreover,There is high correlation between  discussion rank and the number of comments.
-In addition,The comments have more verification over the positivity or the negativity of the videos, compared  to the reacts. The following image illustrate the level of engagement on social media:
+# YouTube Comment Analytics with PySpark
 
-![7levels](https://github.com/MG-98/-Sentiment-analysis-for-Youtube-comments/blob/main/images/7levels.png)
+A big-data analytics project that uses the comments under a YouTube video to answer two questions:
 
-* Multi-Category problem :
-People ,definitely, has interest in more than one category through their  experience in Youtube
-Video with one category doesn’t narrow down sufficiently for the individuals
+1. **How positive are viewers about this video?** *Positivity* is the share of the video's comments that are classified as positive.
+2. **Which categories does the video really belong to?** YouTube allows only one category per video, but the comments show a mix of topics. The model returns a probability distribution over all 13 categories, which a recommendation engine could use.
 
- ## Dataset
-  1. We grabbed dataset from the [Youtube API](https://developers.google.com/youtube/v3/docs).
-  2. Kaggle Dataset: [Youtube video statistics for 1 million videos](https://www.kaggle.com/mattiazeni/youtube-video-statistics-1million-videos)
- 
- ## Model final detials
- * Sentiment analysis for youtube comments
-     1. Tokenization (text toward tokens(words))  
-     2. Count vector (CountVectorizer converts text documents to vectors which give information of token counts.)
-     3. idf (Numerical measure of how much information a terms provide)
-     4. indexer (convert the targets into labels)
-     5. Logistic regression classifier 
+![Category distribution predicted from comments](images/category_distributions.png)
 
-* Videos multi-category distribution 
-        
-    1. Tokenization (text toward tokens(words))  
-    2. Count vector (CountVectorizer converts text documents to vectors which give information of token counts.)
-    3. indexer (convert the targets into labels)
-    4. Logistic regression classifier 
-    
-## Results 
-* Sentiment analysis for youtube comments
+*Category distributions predicted from each video's comments. The political interview is clearly News & Politics, the cover song is Music, and the vlog is spread over Comedy, Film, Entertainment and People & Blogs.*
 
-    ```Train accuracy  : 0.7972536860089856  , Test accuracy : 0.7964978111319575```
-    
- The following bar chart shows the correlation between  positivity and the average number of likes:
- Comment : This is perfect as it follows the normal distribution which gives a good intution.
- ![pos](https://github.com/MG-98/-Sentiment-analysis-for-Youtube-comments/blob/main/images/pos.png)
+## Results
 
-* Comments category distribution
+The numbers come from the original project README and the [business presentation](Youtube%20Analytics%20-business%20oritentation%20.pdf). The notebooks were saved without their outputs.
 
-    ```Train accuracy  : 0.83015 ```
-    
-    1. [Harry Styles - The Chain (Fleetwood Mac cover) in the Live Lounge](https://www.youtube.com/watch?v=eM_FR7I2Ttw)
-   ![ex2](https://github.com/MG-98/-Sentiment-analysis-for-Youtube-comments/blob/main/images/2nd.png)
-    
-    2. [ What Hillary Clinton really thinks ](https://www.youtube.com/watch?v=GGm0FQ6i74U&t=9s)
-        
-        ![ex1](https://github.com/MG-98/-Sentiment-analysis-for-Youtube-comments/blob/main/images/1example.png)
+| Model | Data it was evaluated on | Accuracy |
+|---|---|---|
+| Sentiment: TF-IDF + logistic regression (positive/negative) | held-out **tweets** (1% test split of the labelled tweet corpus) | **79.6%** (train 79.7%) |
+| Category: word counts + multinomial logistic regression (13 categories) | the training comments themselves (240k) | 83.0% |
 
-    3. [BIG ANNOUNCEMENT ON MY POPSCICLE](https://www.youtube.com/watch?v=brfJuyTADuQ)
-        
-        ![ex3](https://github.com/MG-98/-Sentiment-analysis-for-Youtube-comments/blob/main/images/3rd.png)
+**What the numbers do and do not show**
+- The sentiment model was trained on labelled tweets and then applied to YouTube comments, for which no labels exist. 79.6% is therefore its accuracy on tweets, and the accuracy on YouTube comments is unknown.
+- The category accuracy (83%) is measured on the training data. The notebook builds a held-out set but its result wasn't saved, so the true test accuracy is unknown.
+
+**Positivity vs. likes:** videos with medium-to-high positivity (0.6–0.8) get the most likes on average, while videos at both extremes get very few. The relationship isn't linear, and likes depend on many other factors.
+
+![Average likes per positivity level](images/pos.png)
+
+## Pipeline
+
+1. **Data collection** ([`YoutubeAnalytics-API.ipynb`](YoutubeAnalytics-API.ipynb)):
+   - Video IDs come from two sources: the Kaggle dataset [*YouTube video statistics for 1 million videos*](https://www.kaggle.com/mattiazeni/youtube-video-statistics-1million-videos), and YouTube Data API v3 searches for about 133k videos, using WordNet nouns as search terms.
+   - For each video, the API supplies its category, view/like/comment counts and comment threads.
+2. **Sentiment model** ([`ML_Youtube_analytics.ipynb`](ML_Youtube_analytics.ipynb)):
+   - Spark ML pipeline: tokenizer → CountVectorizer (65k vocabulary) → IDF → logistic regression, trained on the cleaned, labelled tweet corpus.
+   - Comments are cleaned the same way (HTML, @mentions and URLs removed).
+   - 250k comments are classified, and positivity is aggregated per video with RDD `reduceByKey`/`join`.
+3. **Category model** ([`Category_distribution_.ipynb`](Category_distribution_.ipynb)):
+   - Pipeline: tokenizer → CountVectorizer (3k vocabulary) → multinomial logistic regression on comments labelled with their video's category.
+   - A video's category distribution is the average of the predicted probability vectors of its comments.
+
+Everything ran on Spark (PySpark 2.4/3.0) on Google Colab.
+
+## Limitations
+
+- The sentiment model has to transfer from tweets to YouTube comments, which use different language and context. A model trained or fine-tuned on labelled comments would be more reliable.
+- The category labels are noisy: every comment inherits its video's single category, even off-topic ones such as "first!".
+- Bag-of-words models ignore word order and negation ("not good").
+
+## Tech stack
+
+PySpark (Spark ML pipelines, RDDs) · YouTube Data API v3 · Kaggle API · NLTK · BeautifulSoup · pandas · Matplotlib · Google Colab
+
+*Built in 2021 as the final project of a big-data analytics course.*
